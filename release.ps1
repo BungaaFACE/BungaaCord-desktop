@@ -22,12 +22,20 @@ Write-Host "GH_TOKEN Found!"
 
 # Установка зависимостей
 npm install
+if ($LASTEXITCODE -ne 0) {
+    Write-Host "Ошибка: npm install" -ForegroundColor Red
+    exit 1
+}
 Write-Host "npm install success"
 
 # Сборка с публикацией
 $env:GH_TOKEN = $GH_TOKEN
 
 npm run build-and-publish
+if ($LASTEXITCODE -ne 0) {
+    Write-Host "Ошибка: публикация релиза" -ForegroundColor Red
+    exit 1
+}
 
 Write-Host ""
 Write-Host "Сборка и публикация завершены успешно!" -ForegroundColor Green
