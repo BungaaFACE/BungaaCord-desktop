@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Вход - BungaaCord Desktop</title>
+    <style>
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            background: linear-gradient(135deg, #1e1e2e 0%, #2c2f33 55%, #23272a 100%);
+            margin: 0;
+            padding: 0;
+            min-height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: #ffffff;
+        }
+        .login-container {
+            background: #36393f;
+            border-radius: 16px;
+            padding: 40px 36px;
+            width: min(460px, calc(100% - 32px));
+            box-shadow: 0 16px 40px rgba(0, 0, 0, 0.35);
+            border: 1px solid #4f545c;
+        }
+        .login-title {
+            font-size: 32px;
+            margin: 0;
+            font-weight: 700;
+            color: #7289da;
+        }
+        .login-subtitle {
+            margin: 6px 0 28px;
+            color: #b9bbbe;
+            font-size: 15px;
+        }
+        .field-label {
+            display: block;
+            margin-bottom: 8px;
+            color: #dcddde;
+            font-size: 13px;
+            font-weight: 600;
+        }
+        .login-input {
+            width: 100%;
+            box-sizing: border-box;
+            padding: 12px 14px;
+            border: 1px solid #4f545c;
+            border-radius: 8px;
+            background: #2f3136;
+            color: #ffffff;
+            font-size: 15px;
+            margin-bottom: 16px;
+            outline: none;
+        }
+        .login-input:focus {
+            border-color: #7289da;
+            box-shadow: 0 0 0 2px rgba(114, 137, 218, 0.2);
+        }
+        .trust-row {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            margin: 4px 0 20px;
+            color: #b9bbbe;
+            font-size: 14px;
+        }
+        .login-error {
+            display: none;
+            margin-bottom: 16px;
+            padding: 10px 12px;
+            border-radius: 8px;
+            background: rgba(240, 71, 71, 0.15);
+            border: 1px solid rgba(240, 71, 71, 0.45);
+            color: #f04747;
+            font-size: 14px;
+        }
+        .btn-login {
+            width: 100%;
+            padding: 12px 16px;
+            border: none;
+            border-radius: 8px;
+            background: #7289da;
+            color: #ffffff;
+            font-size: 16px;
+            font-weight: 600;
+            cursor: pointer;
+        }
+        .btn-login:hover:enabled {
+            background: #5b6eae;
+        }
+        .btn-login:disabled {
+            opacity: 0.6;
+            cursor: default;
+        }
+    </style>
+</head>
+<body>
+    <div class="login-container">
+        <h1 class="login-title">BungaaCord</h1>
+        <p class="login-subtitle">Голос и чат</p>
+
+        <div class="login-error" id="loginError"></div>
+
+        <label class="field-label" for="backendUrlInput">Адрес сервера</label>
+        <input type="text" id="backendUrlInput" class="login-input" spellcheck="false">
+
+        <label class="field-label" for="uuidInput">UUID пользователя</label>
+        <input type="text" id="uuidInput" class="login-input" placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx" spellcheck="false">
+
+        <label class="trust-row">
+            <input type="checkbox" id="trustSelfSignedInput">
+            Доверять самоподписанному HTTPS
+        </label>
+
+        <button class="btn-login" id="loginBtn" type="button">Войти</button>
+    </div>
+
+    <script>
+        const backendUrlInput = document.getElementById('backendUrlInput');
+        const uuidInput = document.getElementById('uuidInput');
+        const trustSelfSignedInput = document.getElementById('trustSelfSignedInput');
+        const loginBtn = document.getElementById('loginBtn');
+        const loginError = document.getElementById('loginError');
+
+        function showError(message) {
+            loginError.textContent = message;
+            loginError.style.display = 'block';
+        }
+
+        function hideError() {
+            loginError.style.display = 'none';
+            loginError.textContent = '';
+        }
+
+        function updateLoginEnabled() {
+            loginBtn.disabled = !(backendUrlInput.value.trim() && uuidInput.value.trim());
+        }
+
+        async function loadDraft() {
+            const draft = await window.electronAPI.getLoginDraft();
+            backendUrlInput.value = draft.backendUrl || '';
+            uuidInput.value = draft.uuid || '';
+            trustSelfSignedInput.checked = draft.trustSelfSigned !== false;
+            updateLoginEnabled();
+            (uuidInput.value ? loginBtn : uuidInput).focus();
+        }
+
+        async function submitLogin() {
+            hideError();
+            const backendUrl = backendUrlInput.value.trim();
+            const uuid = uuidInput.value.trim();
+            if (!backendUrl || !uuid) {
+                showError('Укажите адрес сервера и UUID');
+                return;
+            }
+
+            loginBtn.disabled = true;
+            loginBtn.textContent = 'Вход...';
+            try {
+                const result = await window.electronAPI.login({
+                    backendUrl,
+                    uuid,
+                    trustSelfSigned: trustSelfSignedInput.checked
+                });
+                if (!result || !result.ok) {
+                    showError((result && result.error) || 'Не удалось войти');
+                }
+            } catch (error) {
+                showError(error.message || 'Не удалось войти');
+            } finally {
+                loginBtn.textContent = 'Войти';
+                updateLoginEnabled();
+            }
+        }
+
+        backendUrlInput.addEventListener('input', updateLoginEnabled);
+        uuidInput.addEventListener('input', updateLoginEnabled);
+        backendUrlInput.addEventListener('keydown', (event) => {
+            if (event.key === 'Enter') {
+                submitLogin();
+            }
+        });
+        uuidInput.addEventListener('keydown', (event) => {
+            if (event.key === 'Enter') {
+                submitLogin();
+            }
+        });
+        loginBtn.addEventListener('click', submitLogin);
+
+        window.addEventListener('load', loadDraft);
+    </script>
+</body>
+</html>
