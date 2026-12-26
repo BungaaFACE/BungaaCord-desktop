@@ -18,6 +18,7 @@ async function getAudioContext() {
 
 function switchMuteAll() {
     isDeafened = !isDeafened;
+    syncVoiceOutput();
     
     if (isDeafened) {
         if (localStream) {
@@ -26,9 +27,6 @@ function switchMuteAll() {
             });
         }
         
-        Object.values(peerGainNodes).forEach(gainData => {
-            gainData.gain.setValueAtTime(0, window.audioCtx.currentTime);
-        });
         console.log('🔇 Звук заглушен');
         
         wasMicMuted = isMicMuted;
@@ -41,11 +39,6 @@ function switchMuteAll() {
                 track.enabled = !wasMicMuted;
             });
         }
-
-        Object.entries(peerGainNodes).forEach(([userUUID, gainData]) => {
-            const savedVolume = peerVolumes[userUUID] || 100;
-            gainData.gain.setValueAtTime(savedVolume / 100, window.audioCtx.currentTime);
-        });
 
         isMicMuted = wasMicMuted;
         

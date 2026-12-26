@@ -12,34 +12,28 @@ function convertVolumeToGainNode(volume) {
     return Math.pow(10, db / 20);
 }
 
-// Создание GainNode для регулировки громкости участника
+// Общий выход голосового чата не затрагивает звуки интерфейса и трансляций.
+let voiceOutput = null;
+
+function syncVoiceOutput() {
+    if (voiceOutput) voiceOutput.gain.value = isDeafened ? 0 : 1;
+}
+
 async function createGainNodeForPeer(peerUuid, stream) {
     try {
-        // 1. Инициализируем контекст
-        await getAudioContext();
-
-        // 2. Если для этого пользователя еще нет GainNode, создаем цепочку
-        if (!peerGainNodes[peerUuid]) {
-            const gainNode = window.audioCtx.createGain();
-            stream.connect(gainNode);
-            gainNode.connect(window.audioCtx.destination);
-
-            peerGainNodes[peerUuid] = gainNode;
+        const ctx = await getAudioContext();
+        if (!voiceOutput || voiceOutput.context !== ctx) {
+            voiceOutput = ctx.createGain();
+            syncVoiceOutput();
+            voiceOutput.connect(ctx.destination);
         }
-        
-        targetVolume = 1;
-        // Восстанавливаем сохраненную громкость для этого участника
-        if (peerVolumes[peerUuid] !== undefined && peerVolumes[peerUuid] !== 100) {
-            targetVolume = convertVolumeToGainNode(peerVolumes[peerUuid]);
-            console.log(`✓ Восстановлена сохраненная громкость для ${peerUuid}: ${peerVolumes[peerUuid]}%`);
-        }
-        peerGainNodes[peerUuid].gain.setTargetAtTime(
-            targetVolume, 
-            window.audioCtx.currentTime, 
-            0.01
-        );
-        
-        console.log(`✓ GainNode создан для ${peerUuid}`);
+
+        const gainNode = ctx.createGain();
+        gainNode.gain.value = convertVolumeToGainNode(peerVolumes[peerUuid] ?? 100);
+        stream.connect(gainNode);
+        peerGainNodes[peerUuid]?.disconnect();
+        peerGainNodes[peerUuid] = gainNode;
+        gainNode.connect(voiceOutput);
     } catch (err) {
         console.error('Error creating GainNode:', err);
         console.log(`❌ Ошибка создания GainNode для ${peerUuid}: ${err.message}`);
@@ -50,13 +44,11 @@ async function createGainNodeForPeer(peerUuid, stream) {
 function setPeerVolume(peerUuid, volume) {
     const peerGainNode = peerGainNodes[peerUuid];
     if (peerGainNode) {
-        if (!isDeafened) {
-            peerGainNode.gain.setTargetAtTime(
-                convertVolumeToGainNode(volume), 
-                window.audioCtx.currentTime, 
-                0.01
-            );
-        }
+        peerGainNode.gain.setTargetAtTime(
+            convertVolumeToGainNode(volume),
+            window.audioCtx.currentTime,
+            0.01
+        );
         
         // Обновляем отображение
         const volumeValueElement = document.querySelector(`.volume-value[data-peer-uuid="${peerUuid}"]`);
