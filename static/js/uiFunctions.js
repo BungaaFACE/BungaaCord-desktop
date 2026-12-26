@@ -262,20 +262,16 @@ function createMemberElement(data) {
     
     // Проверяем наличие аватарки пользователя
     const avatarUrl = `${window.BACKEND_URL}/static/avatars/${data.user_uuid}_avatar.jpg`;
-    fetch(avatarUrl, { method: 'HEAD' }) // Используем HEAD, чтобы не качать весь файл, а только проверить статус
-        .then(res => {
-            if (res.ok) {
-                // Картинка существует
-                avatar.style.backgroundImage = `url(${avatarUrl})`;
-                avatar.style.backgroundSize = 'cover';
-                avatar.style.backgroundPosition = 'center';
-                avatar.textContent = '';
-            } else {
-                // Картинки нет — ставим заглушку
-                avatar.style.background = 'hsl(248, 53%, 58%)';
-                avatar.textContent = (data.username || 'U').charAt(0).toUpperCase();
-            }
-        })
+    avatar.style.backgroundColor = 'hsl(248, 53%, 58%)';
+    avatar.textContent = (data.username || 'U').charAt(0).toUpperCase();
+    const avatarImage = new Image();
+    avatarImage.onload = () => {
+        avatar.style.backgroundImage = `url("${avatarUrl}")`;
+        avatar.style.backgroundSize = 'cover';
+        avatar.style.backgroundPosition = 'center';
+        avatar.textContent = '';
+    };
+    avatarImage.src = avatarUrl;
     
     // Информация о пользователе
     const memberInfo = document.createElement('div');

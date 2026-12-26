@@ -6,12 +6,26 @@ function openAdminPanel() {
     }
 
     if (window.electronAPI) {
-        window.location.href = `admin.html?user=${encodeURIComponent(userUUID)}`;
+        if (document.getElementById('adminOverlay')) return;
+        const dialog = document.createElement('dialog');
+        dialog.id = 'adminOverlay';
+        const frame = document.createElement('iframe');
+        frame.title = 'Админ-панель';
+        frame.src = `admin.html?user=${encodeURIComponent(userUUID)}`;
+        dialog.append(frame);
+        dialog.addEventListener('close', () => dialog.remove(), { once: true });
+        document.body.append(dialog);
+        dialog.showModal();
         return;
     }
 
     window.location.href = `/admin?user=${encodeURIComponent(userUUID)}`;
 }
+
+window.electronAPI?.onAdminPanel(visible => {
+    if (visible) openAdminPanel();
+    else document.getElementById('adminOverlay')?.close();
+});
 
 // Получение параметров из URL
 function getQueryParams() {

@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, dialog, Menu, session, desktopCapturer, globalShortcut, clipboard, nativeImage, protocol, net } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, Menu, session, desktopCapturer, globalShortcut, clipboard, nativeImage, protocol, net, shell } = require('electron');
 const path = require('path');
 const { pathToFileURL } = require('url');
 const { autoUpdater } = require('electron-updater');
@@ -307,7 +307,8 @@ async function createWindow() {
     }
 
     // Обработка ошибок загрузки
-    mainWindow.webContents.on('did-fail-load', (event, errorCode, errorDescription, validatedURL) => {
+    mainWindow.webContents.on('did-fail-load', (event, errorCode, errorDescription, validatedURL, isMainFrame) => {
+        if (!isMainFrame) return;
         if (errorCode === -3) {
             return;
         }
@@ -376,8 +377,12 @@ function attachWindowOpenHandler(win) {
     win.webContents.setWindowOpenHandler(({ url }) => {
         try {
             const parsed = new URL(url);
+            if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
+                shell.openExternal(parsed.href).catch(error => log.error('Ошибка открытия ссылки:', error));
+                return { action: 'deny' };
+            }
             const targetUuid = parsed.searchParams.get('user');
-            if (targetUuid && parsed.pathname.toLowerCase().endsWith('index.html')) {
+            if (targetUuid && parsed.protocol === APP_SCHEME + ':' && parsed.host === APP_HOST && parsed.pathname === '/templates/index.html') {
                 openUserWindow(targetUuid);
             }
         } catch (error) {
@@ -437,7 +442,8 @@ function openUserWindow(targetUuid) {
 
     attachWindowOpenHandler(guestWindow);
 
-    guestWindow.webContents.on('did-fail-load', (event, errorCode, errorDescription, validatedURL) => {
+    guestWindow.webContents.on('did-fail-load', (event, errorCode, errorDescription, validatedURL, isMainFrame) => {
+        if (!isMainFrame) return;
         if (errorCode === -3) {
             return;
         }
@@ -460,10 +466,12 @@ function openUserWindow(targetUuid) {
 }
 
 function openChatPage() {
-    if (!mainWindow || !loggedIn || !userUuid) {
+    if (!mainWindow || !loggedIn || !userUuid) return;
+
+    if (mainWindow.webContents.getURL().startsWith(appUrl('templates/index.html') + '?')) {
+        mainWindow.webContents.send('admin-panel', false);
         return;
     }
-
     mainWindow.loadURL(appUrl('templates/index.html', { user: userUuid }));
 }
 
@@ -472,7 +480,7 @@ function openAdminPanel() {
         return;
     }
 
-    mainWindow.loadURL(appUrl('templates/admin.html', { user: userUuid }));
+    mainWindow.webContents.send('admin-panel', true);
 }
 
 async function logout() {

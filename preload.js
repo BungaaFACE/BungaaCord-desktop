@@ -1,6 +1,7 @@
 const { contextBridge, ipcRenderer } = require('electron');
 
 contextBridge.exposeInMainWorld('electronAPI', {
+    onAdminPanel: callback => ipcRenderer.on('admin-panel', (_, visible) => callback(visible)),
     // Получение версии приложения
     getAppVersion: () => ipcRenderer.invoke('get-app-version'),
     

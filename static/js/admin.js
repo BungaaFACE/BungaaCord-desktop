@@ -1,3 +1,4 @@
+const adminAPI = window.electronAPI || window.parent.electronAPI;
 // admin.js - Панель администратора для управления пользователями
 
 let currentAdminUUID = '';
@@ -14,15 +15,15 @@ function generateUUID() {
 
 function getChatUrl(userUuid) {
     const encodedUuid = encodeURIComponent(userUuid);
-    if (window.electronAPI) {
+    if (adminAPI) {
         return `index.html?user=${encodedUuid}`;
     }
     return `${window.location.protocol}//${window.location.host}/?user=${encodedUuid}`;
 }
 
 function setupAdminPageEnvironment() {
-    if (!window.BACKEND_URL && window.electronAPI && typeof window.electronAPI.getBackendUrl === 'function') {
-        window.BACKEND_URL = window.electronAPI.getBackendUrl();
+    if (!window.BACKEND_URL && adminAPI && typeof adminAPI.getBackendUrl === 'function') {
+        window.BACKEND_URL = adminAPI.getBackendUrl();
     }
 }
 
@@ -108,7 +109,7 @@ function renderUsersTable(users) {
         const row = document.createElement('tr');
         
         const loginLink = getChatUrl(user.uuid);
-        const loginTarget = window.electronAPI ? '_self' : '_blank';
+        const loginTarget = adminAPI ? '_self' : '_blank';
         
         row.innerHTML = `
             <td data-label="Имя пользователя">${escapeHtml(user.username)}</td>
@@ -135,7 +136,7 @@ function renderUsersTable(users) {
 }
 
 async function handleLoginAsUser(event) {
-    if (!window.electronAPI || typeof window.electronAPI.openUserWindow !== 'function') {
+    if (!adminAPI || typeof adminAPI.openUserWindow !== 'function') {
         return;
     }
 
@@ -146,7 +147,7 @@ async function handleLoginAsUser(event) {
     }
 
     try {
-        await window.electronAPI.openUserWindow(uuid);
+        await adminAPI.openUserWindow(uuid);
     } catch (error) {
         showError('Не удалось открыть окно пользователя: ' + error.message);
     }
@@ -282,6 +283,12 @@ async function init() {
     const backToChatLink = document.getElementById('backToChatLink');
     if (backToChatLink) {
         backToChatLink.href = getChatUrl(currentAdminUUID);
+        if (window.frameElement) {
+            backToChatLink.addEventListener('click', event => {
+                event.preventDefault();
+                window.frameElement.closest('dialog')?.close();
+            });
+        }
     }
     
     // Генерируем UUID по умолчанию

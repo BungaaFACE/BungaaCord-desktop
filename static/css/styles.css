@@ -36,14 +36,17 @@
 }
 
 .refresh-btn {
-    padding: 8px 12px;
-    background: #4f545c;
+    flex-shrink: 0;
+    width: 42px;
+    height: 42px;
+    padding: 0;
     border: 1px solid #4f545c;
-    border-radius: 6px;
-    color: #ffffff;
+    border-radius: 3px;
+    background: #4f545c;
+    color: white;
+    font-size: 18px;
+    line-height: 1;
     cursor: pointer;
-    font-size: 14px;
-    transition: all 0.2s ease;
 }
 
 .refresh-btn:hover {
@@ -2572,6 +2575,32 @@ input:checked + .toggle-slider:before {
 
 .mic-volume-slider {
     width: 100%;
+    height: 20px;
+    flex: none;
+    overflow: visible;
+    background: transparent;
+}
+
+.mic-volume-slider::-webkit-slider-thumb {
+    margin-top: -5px;
+}
+
+#adminOverlay {
+    width: 100vw;
+    height: 100vh;
+    max-width: none;
+    max-height: none;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: #36393f;
+}
+
+#adminOverlay iframe {
+    display: block;
+    width: 100%;
+    height: 100%;
+    border: 0;
 }
 
 .rnnoise-intensity-container {

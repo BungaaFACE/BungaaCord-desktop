@@ -167,6 +167,7 @@ function initializeSettingsModal() {
     function syncMicVolumeUi() {
         if (micVolumeSlider) {
             micVolumeSlider.value = String(micVolumePercent);
+            micVolumeSlider.style.setProperty('--progress', micVolumeSlider.value + '%');
         }
         if (micVolumeValue) {
             micVolumeValue.textContent = `${micVolumePercent}%`;
