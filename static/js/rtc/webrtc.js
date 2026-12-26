@@ -530,78 +530,29 @@ async function createScreenShareConnection(targetPeerUuid) {
     
     // Добавляем все треки экрана (и видео, и аудио), только если они есть
     if (screenStream) {
-        screenStream.getTracks().forEach(async track => {
+        await Promise.all(screenStream.getTracks().map(async track => {
             const sender = pc.addTrack(track, screenStream);
-            const transceiver = peerConnection.getTransceivers().find(t => t.sender === sender);
+            try {
+                const params = sender.getParameters();
+                if (!params.encodings?.length) params.encodings = [{}];
+                const encoding = params.encodings[0];
 
-            if (transceiver) {
-                const capabilities = RTCRtpSender.getCapabilities(track.kind);
-                
-                if (capabilities && capabilities.codecs) {
-                    let preferredCodecs = [];
-
-                    if (track.kind === 'video') {
-                        // Ищем H.264 для видео
-                        const h264Codecs = capabilities.codecs.filter(
-                            codec => codec.mimeType.toLowerCase() === 'video/h264'
-                        );
-
-                        // 2. Сортируем кодеки: High > Main > Baseline
-                        preferredCodecs = h264Codecs.sort((a, b) => {
-                            const getScore = (fmtp) => {
-                                if (!fmtp) return 0;
-                                let score = 0;
-                                
-                                // Оцениваем профиль
-                                if (fmtp.includes('profile-level-id=64')) score += 300;      // High Profile
-                                else if (fmtp.includes('profile-level-id=4d')) score += 200; // Main Profile
-                                else if (fmtp.includes('profile-level-id=42')) score += 100; // Baseline Profile
-                                
-                                // Предпочитаем packetization-mode=1
-                                if (fmtp.includes('packetization-mode=1')) score += 10;
-                                
-                                return score;
-                            };
-
-                            return getScore(b.sdpFmtpLine) - getScore(a.sdpFmtpLine); // По убыванию (лучшие сверху)
-                        });
-                        
-                        // Опционально: можно отсортировать профили H.264 здесь,
-                        // чтобы High профиль был первым (см. код ниже в блоке)
-                    } else if (track.kind === 'audio') {
-                        // Ищем Opus для аудио (лучший выбор по умолчанию)
-                        preferredCodecs = capabilities.codecs.filter(
-                            codec => codec.mimeType === 'audio/opus'
-                        );
-                    }
-
-                    // Если нашли нужные кодеки, принудительно задаем их
-                    if (preferredCodecs.length > 0) {
-                        transceiver.setCodecPreferences(preferredCodecs);
-                    }
+                if (track.kind === 'video') {
+                    // Keep the game HUD readable when WebRTC needs to drop frames.
+                    params.degradationPreference = 'maintain-resolution';
+                    encoding.scaleResolutionDownBy = 1;
+                    encoding.maxFramerate = 60;
+                    encoding.maxBitrate = 16_000_000;
+                } else {
+                    encoding.maxBitrate = 256_000;
                 }
+
+                await sender.setParameters(params);
+            } catch (error) {
+                console.warn('Using default screen share settings for', track.kind, error);
             }
-
-            // --- НАСТРОЙКА БИТРЕЙТА И МАСШТАБИРОВАНИЯ ---
-            const parameters = sender.getParameters();
-            if (!parameters.encodings) {
-                parameters.encodings = [{}];
-            }
-
-            if (track.kind === 'video') {
-                // Для видео: 8 Мбит/с и запрет на снижение разрешения
-                parameters.encodings[0].maxBitrate = 8000000;
-                parameters.encodings[0].scaleResolutionDownBy = 1.0;
-            } else if (track.kind === 'audio') {
-                // Для аудио: 256 кбит/с (высокое качество для звуков игры)
-                parameters.encodings[0].maxBitrate = 256000;
-            }
-
-            // Применяем настройки параметров сендера
-            await sender.setParameters(parameters);
-
-            console.log(`✓ ${track.kind}-трек экрана добавлен в соединение`);
-        });
+        }));
+        if (screenPeerConnections[targetPeerUuid] !== pc) return;
     } else {
         console.log(`ℹ️ Текущий клиент не отправляет трансляцию, создаем соединение только для получения`);
     }
