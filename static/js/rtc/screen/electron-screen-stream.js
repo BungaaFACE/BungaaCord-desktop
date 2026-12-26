@@ -240,6 +240,16 @@ async function startScreenStream() {
 
         const videoTrack = screenStream.getVideoTracks()[0];
         videoTrack.contentHint = 'motion';
+        // Request 60 fps without excluding sources that can only deliver 30.
+        try {
+            await videoTrack.applyConstraints({
+                width: { ideal: 1920, max: 1920 },
+                height: { ideal: 1080, max: 1080 },
+                frameRate: { ideal: 60, max: 60 }
+            });
+        } catch (error) {
+            console.warn('Keeping initial screen capture settings', error);
+        }
         
         const sourceHandleId = constraints.video.mandatory.chromeMediaSourceId
         console.log('sourceHandleId', sourceHandleId);

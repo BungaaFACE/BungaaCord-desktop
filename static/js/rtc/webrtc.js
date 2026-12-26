@@ -517,6 +517,27 @@ async function createVoicePeerConnection(targetPeerUuid, isInitiator) {
 }
 
 // Создание отдельного соединения для демонстрации экрана
+async function logScreenPerformance(pc) {
+    if (pc.connectionState !== 'connected') return;
+    try {
+        const stats = await pc.getStats();
+        for (const report of stats.values()) {
+            if (report.type !== 'outbound-rtp' || report.kind !== 'video') continue;
+            console.info('Screen performance', {
+                captureFps: stats.get(report.mediaSourceId)?.framesPerSecond,
+                encodeFps: report.framesPerSecond,
+                width: report.frameWidth,
+                height: report.frameHeight,
+                limitation: report.qualityLimitationReason,
+                encoder: report.encoderImplementation,
+                codec: stats.get(report.codecId)?.mimeType
+            });
+        }
+    } catch (error) {
+        console.debug('Screen stats unavailable', error);
+    }
+}
+
 async function createScreenShareConnection(targetPeerUuid) {
     console.log(`Создание соединения для демонстрации экрана с ${targetPeerUuid}`);
 
@@ -538,8 +559,8 @@ async function createScreenShareConnection(targetPeerUuid) {
                 const encoding = params.encodings[0];
 
                 if (track.kind === 'video') {
-                    // Keep the game HUD readable when WebRTC needs to drop frames.
-                    params.degradationPreference = 'maintain-resolution';
+                    // Allow modest resolution changes instead of always dropping frames.
+                    params.degradationPreference = 'balanced';
                     encoding.scaleResolutionDownBy = 1;
                     encoding.maxFramerate = 60;
                     encoding.maxBitrate = 16_000_000;
@@ -578,6 +599,7 @@ async function createScreenShareConnection(targetPeerUuid) {
     };
     
     // Таймаут для screen share соединения
+    let performanceCheckScheduled = false;
     const screenConnectionTimeout = setTimeout(() => {
         const state = pc.connectionState;
         if (state === 'connecting' || state === 'new') {
@@ -594,6 +616,10 @@ async function createScreenShareConnection(targetPeerUuid) {
         const state = pc.connectionState;
         if (state === 'connected' || state === 'failed' || state === 'closed') {
             clearTimeout(screenConnectionTimeout);
+            if (state === 'connected' && !performanceCheckScheduled) {
+                performanceCheckScheduled = true;
+                setTimeout(() => logScreenPerformance(pc), 15000);
+            }
         }
     });
     
