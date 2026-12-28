@@ -31,6 +31,11 @@ async function applyOutboundProcessing(stream) {
             const loaded = await loadNoiseSuppressionWorklet();
             if (loaded) {
                 noiseSuppressionNode = new AudioWorkletNode(window.audioCtx, 'NoiseSuppressorWorklet');
+                noiseSuppressionNode.port.onmessage = ({ data }) => {
+                    if (data.type === 'rnnoiseOverload') {
+                        console.warn('[RNNoise] Перегруз до защиты за последнюю секунду', data);
+                    }
+                };
                 noiseSuppressionNode.port.postMessage({
                     type: 'setIntensity',
                     value: RNNoiseIntensity

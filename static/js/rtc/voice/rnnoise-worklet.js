@@ -4,6 +4,9 @@ import leastCommonMultiple from './rnnoise-lib/math.js';
 
 // NoiseSuppressorWorklet.js
 const NoiseSuppressorWorklet_Name = "NoiseSuppressorWorklet";
+const HEADROOM_GAIN = 10 ** (-3 / 20);
+const LIMITER_KNEE = 0.9;
+const KNEE_WIDTH = 1 - LIMITER_KNEE;
 
 // Import the synchronous rnnoise wasm module (assumed to be available as global or via bundler)
 // Since we are in AudioWorkletGlobalScope, we assume createRNNWasmModuleSync is already defined.
@@ -29,12 +32,53 @@ class NoiseSuppressorWorklet extends AudioWorkletProcessor {
         this._denoisedBufferLength = 0;
         this._denoisedBufferIndx = 0;
         this._intensity = 1.0;
+        this._resetLevels();
 
         this.port.onmessage = (event) => {
             if (event.data.type === 'setIntensity') {
                 this._intensity = Math.max(0, Math.min(1, event.data.value));
             }
         };
+    }
+
+    _resetLevels() {
+        this._samples = 0;
+        this._overloads = 0;
+        this._limited = 0;
+        this._peakBefore = 0;
+        this._peakAfter = 0;
+    }
+
+    _limitOutput(frame) {
+        for (let i = 0; i < frame.length; i++) {
+            const peak = Math.abs(frame[i]);
+            this._peakBefore = Math.max(this._peakBefore, peak);
+            if (peak > 1) this._overloads++;
+
+            let level = peak * HEADROOM_GAIN;
+            if (level > LIMITER_KNEE) {
+                // Match the linear slope at the knee and approach full scale smoothly.
+                level = LIMITER_KNEE + KNEE_WIDTH * Math.tanh((level - LIMITER_KNEE) / KNEE_WIDTH);
+                this._limited++;
+            }
+            frame[i] = Math.sign(frame[i]) * level;
+            this._peakAfter = Math.max(this._peakAfter, level);
+        }
+
+        this._samples += frame.length;
+        if (this._samples >= sampleRate) {
+            if (this._overloads || this._limited) {
+                this.port.postMessage({
+                    type: 'rnnoiseOverload',
+                    samples: this._samples,
+                    overFullScaleSamples: this._overloads,
+                    limitedSamples: this._limited,
+                    peakBefore: this._peakBefore,
+                    peakAfter: this._peakAfter
+                });
+            }
+            this._resetLevels();
+        }
     }
 
     process(inputs, outputs) {
@@ -60,6 +104,7 @@ class NoiseSuppressorWorklet extends AudioWorkletProcessor {
                 this._denoisedBufferLength + this._denoiseSampleSize
             );
             this._denoiseProcessor.processAudioFrame(denoiseFrame, true, this._intensity);
+            this._limitOutput(denoiseFrame);
         }
 
         // Determine how much denoised audio is available to output

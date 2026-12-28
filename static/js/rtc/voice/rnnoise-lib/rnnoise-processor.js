@@ -1,7 +1,7 @@
 // RnnoiseProcessor.js
 const RNNOISE_SAMPLE_LENGTH = 480;
 const RNNOISE_BUFFER_SIZE = RNNOISE_SAMPLE_LENGTH * 4;
-const PCM_FREQUENCY = 44100;
+const PCM_FREQUENCY = 48000;
 const SHIFT_16_BIT_NR = 32768;
 
 class RnnoiseProcessor {
